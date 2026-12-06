@@ -4,26 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>知乎 · 演示</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="pk-type.css">
-<link rel="stylesheet" href="pk-theme.css">
-<script src="riemann.js" defer></script>
-<script src="programmer.js" defer></script>
-<script src="nvidia.js" defer></script>
-<script src="stage.js" defer></script>
-<script src="gta6.js" defer></script>
-<script src="fish.js" defer></script>
-<script src="riemann-pk.js" defer></script>
-<script src="debates.js" defer></script>
-<script src="app.js" defer></script>
+<title>见闻 · 观点对决</title>
+<link rel="stylesheet" href="style.css?v=93fc2ec00ce0">
+<link rel="stylesheet" href="pk-type.css?v=dc3651ba13ab">
+<link rel="stylesheet" href="pk-theme.css?v=50da60a53fee">
+<link rel="stylesheet" href="review.css?v=b0876dca701d">
+<script src="riemann.js?v=0a3445972feb" defer></script>
+<script src="programmer.js?v=42e858979447" defer></script>
+<script src="nvidia.js?v=0bf57dd4f545" defer></script>
+<script src="stage.js?v=52b0f6d764bb" defer></script>
+<script src="gta6.js?v=3afb60aa8eb8" defer></script>
+<script src="fish.js?v=cb17a6976433" defer></script>
+<script src="riemann-pk.js?v=6c671f97b583" defer></script>
+<script src="debates.js?v=e00ec28c3225" defer></script>
+<script src="review-data.js?v=e8f827237042" defer></script>
+<script src="demo-feeds.js?v=5220fc890bc1" defer></script>
+<script src="app.js?v=070fd5eb5e1d" defer></script>
 </head>
 <body>
 <header class="masthead">
   <div class="mast-inner">
-    <a class="brand" href="#推荐">知乎 <span aria-hidden="true">·</span> 演示</a>
+    <a class="brand" href="#推荐">见闻</a>
     <nav class="categories" aria-label="栏目">
-      <a href="#关注">关注</a><a href="#PK" class="pk-nav">PK<span class="pk-new">New</span></a><a href="#推荐" aria-current="page">推荐</a><a href="#热榜">热榜</a><a href="#故事">故事</a><a href="#知识">知识</a><a href="#圈子">圈子</a>
+      <a href="#PK/收藏">收藏</a><a href="#PK" class="pk-nav">PK<span class="pk-new">New</span></a><a href="#推荐" aria-current="page">推荐</a><a href="#热榜">热榜</a><a href="#故事">故事</a><a href="#知识">知识</a><a href="#圈子">圈子</a>
     </nav>
     <form role="search">
       <span class="icon" data-icon="search" aria-hidden="true"></span>
@@ -80,13 +83,13 @@
 </nav>
 <main class="duels pk-theme" data-pk-mode="spectator" hidden aria-labelledby="duels-title">
   <header class="duel-list-heading">
-    <h1 id="duels-title"></h1>
+    <div class="review-list-heading-label"><h1 id="duels-title"></h1><span>投票人数与互动数据为模拟数据</span></div>
     <div class="duel-list-actions">
       <div class="pk-mode-switch" role="group" aria-label="显示模式">
-        <button type="button" data-pk-mode-choice="spectator" aria-pressed="true">观战模式</button>
-        <button type="button" data-pk-mode-choice="pk" aria-pressed="false">PK 模式</button>
+        <button type="button" data-pk-mode-choice="spectator" aria-pressed="true">日间</button>
+        <button type="button" data-pk-mode-choice="pk" aria-pressed="false">夜间</button>
       </div>
-      <a class="my-duels" href="#PK/关注"><span class="bell" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 16c2-2 2-4 2-7a5 5 0 0 1 10 0c0 3 0 5 2 7v2H5zM10 21h4"/></svg></span> 我的关注</a>
+      <a class="my-duels" href="#PK/收藏"><span class="bell" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></span> 我的收藏</a>
     </div>
   </header>
   <a class="duels-back" href="#PK">返回话题列表</a>
@@ -95,25 +98,31 @@
 <main class="feature pk-theme" data-pk-mode="spectator" hidden aria-label="见闻 PK">
   <div class="pk-page-toolbar">
     <a id="feature-back" class="topic-back" href="#PK">返回话题列表</a>
-    <div class="pk-mode-switch" role="group" aria-label="显示模式，两种模式均可站队和发言">
-      <button type="button" data-pk-mode-choice="spectator" aria-pressed="true">观战模式</button>
-      <button type="button" data-pk-mode-choice="pk" aria-pressed="false">PK 模式</button>
+    <div class="pk-mode-switch" role="group" aria-label="日间与夜间切换">
+      <button type="button" data-pk-mode-choice="spectator" aria-pressed="true">日间</button>
+      <button type="button" data-pk-mode-choice="pk" aria-pressed="false">夜间</button>
     </div>
   </div>
   <div class="topic" hidden>
     <div class="debate-stage">
     <header class="round-heading">
       <div class="pk-debate-title"><p>本场辩题</p><h2 class="topic-title"></h2></div>
-      <div class="pk-hero-actions"><button type="button" class="pk-share" id="open-share" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-4m-7 6 7 4"/></svg><span>分享</span></button><div class="round-actions"><button class="pk-share follow-round" type="button" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M5 17c2-2 2-4 2-7a5 5 0 0 1 10 0c0 3 0 5 2 7v1H5zM10 21h4"/></svg><span>关注</span></button><span class="follow-feedback" role="status"></span></div></div>
     </header>
-    <h3 class="pk-about-title" id="pk-about-title">观点碰撞</h3>
+    <h3 class="visually-hidden" id="pk-about-title">观点碰撞</h3>
     <div class="viewpoints" aria-labelledby="pk-about-title"></div>
+    <aside class="review-insight" hidden></aside>
     <span class="vote-status" role="status"></span>
     <section class="debate-results" aria-label="本轮支持率" hidden>
 
-      <div class="debate-bars"></div>
-      <small>演示数据 · 仅在当前浏览器计票</small>
+      <div class="review-result-line">
+        <strong>投票结果</strong><span class="review-participant-total" aria-live="polite"></span>
+        <div class="debate-bars"></div>
+      </div>
+      <small>模拟票数 · 你的投票记录保存在当前浏览器</small>
     </section>
+    <div class="review-detail-actions" aria-label="话题互动">
+      <div class="review-utility"></div>
+    </div>
     </div>
     <div class="pk-lower">
       <div class="pk-discussion-column">
@@ -124,7 +133,7 @@
           </div>
           <div class="discussion-comments">
             <div class="pk-discussion-meta">
-              <span class="pk-comment-count" aria-live="polite">0 条评论</span>
+              <div class="review-comment-count"><span class="pk-comment-count" aria-live="polite">0 条评论</span><small>模拟评论总数 · 下方为示例</small></div>
               <div class="pk-comment-sort" role="group" aria-label="评论排序">
                 <button type="button" data-pk-sort="default" aria-pressed="true">默认</button>
                 <button type="button" data-pk-sort="latest" aria-pressed="false">最新</button>

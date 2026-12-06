@@ -2,8 +2,13 @@ function voteKey(round) {
   return 'jianwen.pk.vote/' + encodeURIComponent(round.route) + '/' + encodeURIComponent(round.roundId);
 }
 
+// Keep the prior key for comment storage, but require explicit confirmation in this ballot.
+function ballotKey(round) {
+  return voteKey(round) + '/confirmed';
+}
+
 function selectedVote(round) {
-  const value = localStorage.getItem(voteKey(round));
+  const value = localStorage.getItem(ballotKey(round));
   return round.votes.findIndex((_, i) => String(i) === value);
 }
 
@@ -12,62 +17,58 @@ function roundStats(round) {
   try { selected = selectedVote(round); } catch { /* Storage can be unavailable in private mode. */ }
   const votes = round.votes.map((count, i) => count + Number(i === selected));
   const total = votes.reduce((sum,count) => sum+count, 0);
-  const firstShare = total ? Math.round(votes[0] * 1000 / total) : 0;
-  const shares = [firstShare, total ? 1000 - firstShare : 0].map(value => (value / 10).toFixed(1) + '%');
-  return {selected, votes, shares};
+  const exact = votes.map(count => total ? count * 100 / total : 0);
+  const shares = exact.map(Math.floor);
+  const remainderOrder = shares.map((share, index) => index)
+    .sort((a,b) => (exact[b] - shares[b]) - (exact[a] - shares[a]));
+  const remainder = total ? 100 - shares.reduce((sum,share) => sum + share, 0) : 0;
+  for (const index of remainderOrder.slice(0, remainder)) shares[index]++;
+  return {selected, votes, shares, total};
 }
 
 function setupVoting(entries, round) {
   const results = document.querySelector('.debate-results');
   const bars = results.querySelector('.debate-bars');
+  const totalLabel = results.querySelector('.review-participant-total');
   const feedback = document.querySelector('.vote-status');
   feedback.textContent = '';
   const discussion = setupDiscussion(round);
   let previousScore;
-  const rows = entries.map((_, index) => {
-    const row = element('div', 'debate-bar camp-' + index);
-    const number = element('strong', 'pk-vote-percent');
-    const count = element('span', 'pk-vote-count');
-    const stats = element('span', 'pk-vote-metrics');
-    stats.append(count, number);
-    const track = element('div', 'debate-track');
-    track.setAttribute('aria-hidden', 'true');
-    const fill = element('span', '');
-    track.append(fill);
-    row.append(element('span', '', campNames[index]), track, stats);
-    return {row, count, number, fill};
-  });
-  bars.replaceChildren(...rows.map(({row}) => row));
+  const voteLabels = entries.map(({button}) => button.textContent);
+  const segments = entries.map((_, index) => element('span', 'review-vote-segment camp-' + index));
+  bars.replaceChildren(segments[0], segments[2], segments[1]);
 
   function refresh() {
-    const {selected, votes, shares} = roundStats(round);
-    const hasVote = selected >= 0;
-    results.hidden = !hasVote;
+    const {selected, votes, shares, total} = roundStats(round);
+    results.hidden = selected < 0;
     if (selected === previousScore) return;
     previousScore = selected;
+    totalLabel.textContent = selected < 0 ? '' : total.toLocaleString('zh-CN') + ' 人参与';
     entries.forEach(({card, button, myVote}, index) => {
       const chosen = index === selected;
-      card.classList.toggle('is-voted', chosen);
-      myVote.hidden = !chosen;
-      button.disabled = chosen;
+      if (card) {
+        card.classList.toggle('is-voted', chosen);
+        button.textContent = chosen ? '已投票' : voteLabels[index];
+      }
+      if (myVote) myVote.hidden = !chosen;
       button.setAttribute('aria-pressed', String(chosen));
-      button.textContent = chosen ? '已站' + campNames[index] : '站' + campNames[index];
-      rows[index].number.textContent = shares[index];
-      rows[index].count.textContent = votes[index] + ' 票';
-      rows[index].fill.style.width = shares[index];
+      if (selected < 0) return;
+      const segment = segments[index];
+      segment.textContent = campNames[index] + ' ' + shares[index] + '%';
+      segment.title = campNames[index] + ' · ' + votes[index].toLocaleString('zh-CN') + ' 票';
+      segment.style.flexGrow = shares[index];
     });
     feedback.textContent = '';
     discussion.render();
   }
 
   entries.forEach(({button, reply}, index) => {
-    reply.onclick = () => discussion.replyToCamp(index);
+    if (reply) reply.onclick = () => discussion.replyToCamp(index);
     button.onclick = async () => {
-      function save() {
-        localStorage.setItem(voteKey(round), String(index));
-      }
       try {
-        if (navigator.locks) await navigator.locks.request(voteKey(round), save);
+        const key = ballotKey(round);
+        const save = () => localStorage.setItem(key, String(index));
+        if (navigator.locks) await navigator.locks.request(key, save);
         else save();
         refresh();
       } catch {
@@ -181,7 +182,7 @@ function setupDiscussion(round) {
       const main = element('div', 'pk-talk-main');
       const head = element('div', 'talk-head');
       head.append(element('strong','',message.author));
-      if (campNames[message.camp]) head.append(element('span','side-label side-'+message.camp,'站' + campNames[message.camp]));
+      if (campNames[message.camp]) head.append(element('span','side-label side-'+message.camp,message.camp === 2 ? '不确定' : '站' + campNames[message.camp]));
       if (message.example) head.append(element('span','pk-comment-example','示例'));
       if (campNames[message.targetCamp]) head.append(element('small','','回应 ' + campNames[message.targetCamp]));
       main.append(head);
@@ -246,8 +247,14 @@ function setupDiscussion(round) {
     for (const message of ownPosts.sort((a,b) => b.time - a.time)) append(message,personalPosts,0);
 
     const commentCount = list.querySelectorAll('.talk-row').length;
-    count.textContent = commentCount + ' 条评论';
-    if (!commentCount) list.append(element('p','talk-empty','还没有讨论，欢迎说说你的理由'));
+    const total = round.review.demoComments + list.querySelectorAll('.talk-row:not(:has(.pk-comment-example))').length;
+    const label = total.toLocaleString('zh-CN') + ' 条评论';
+    count.textContent = label;
+    const footerComment = document.querySelector('.review-utility .review-controls button:first-child');
+    footerComment.querySelector('span').textContent = label;
+    footerComment.setAttribute('aria-label', label);
+    footerComment.title = label;
+    if (!commentCount) list.append(element('p','talk-empty','本场暂未收录评论示例，欢迎说说你的理由'));
     if (!ownPosts.length) personalPosts.append(element('p','talk-empty','你还没在本场 PK 发过帖子。'));
   }
 

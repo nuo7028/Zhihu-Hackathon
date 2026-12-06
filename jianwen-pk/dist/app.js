@@ -21,6 +21,13 @@ const feature = document.querySelector('.feature');
 const topic = document.querySelector('.topic');
 const layout = document.querySelector('.layout');
 const masthead = document.querySelector('.masthead');
+const siteBrand = masthead.querySelector('.brand');
+const originalBrand = document.createDocumentFragment();
+const brandDot = document.createElement('span');
+brandDot.setAttribute('aria-hidden', 'true');
+brandDot.textContent = '·';
+originalBrand.append('知乎 ', brandDot, ' 演示');
+const originalSearchLabel = searchBox.getAttribute('aria-label');
 const dock = document.querySelector('.dock');
 const sidebarWidth = window.matchMedia('(min-width: 861px)');
 const channels = {热榜:'hot', 故事:'stories', 知识:'knowledge', 圈子:'circles'};
@@ -30,8 +37,12 @@ let pending;
 let sidebarLoaded = false;
 let topicDetailBack = '#推荐';
 const pkListRoute = 'PK';
-const pkTopics = debates;
-const campNames = ['正方', '反方'];
+const pkTopics = debates.map(round => {
+  const key = round.route.split('/').pop();
+  const demo = reviewCopy[key];
+  return {...round, review: demo, votes: demo.demoVotes, recommended: key === 'red' ? round.posts[3] : round.recommended};
+});
+const campNames = ['正方', '反方', '不确定'];
 const pkModeKey = 'jianwen.pk.display-mode';
 const duelList = document.querySelector('.duels');
 const pkModeButtons = document.querySelectorAll('[data-pk-mode-choice]');
@@ -53,47 +64,72 @@ for (const button of pkModeButtons) {
   };
 }
 const roundByPost = new Map(pkTopics.flatMap(round => round.posts.map(post => [post.id, round])));
-const followPrefix = 'jianwen.pk.follow/';
-const followButton = document.querySelector('.follow-round');
-const followFeedback = document.querySelector('.follow-feedback');
+const favoritePrefix = 'jianwen.review.favorite:';
+const legacyFollowPrefix = 'jianwen.pk.follow/';
+const topicLikesPrefix = 'jianwen.review.like:';
+const pkFavoritesRoute = pkListRoute + '/收藏';
 
-function followKey(round) {
-  return followPrefix + encodeURIComponent(round.route) + '/' + encodeURIComponent(round.roundId);
+function isRoundSaved(round) {
+  const saved = localStorage.getItem(favoritePrefix + round.route);
+  if (saved !== null) return saved === 'true';
+  const previousKey = legacyFollowPrefix + encodeURIComponent(round.route) + '/' + encodeURIComponent(round.roundId);
+  return localStorage.getItem(previousKey) === '1';
 }
 
-function isFollowed(round) {
-  try { return localStorage.getItem(followKey(round)) === '1'; }
-  catch { return false; }
-}
-
-function syncFollowButton(round) {
-  const active = isFollowed(round);
-  followButton.querySelector('span').textContent = active ? '已关注' : '关注';
-  followButton.setAttribute('aria-pressed', String(active));
-}
-
-followButton.onclick = () => {
-  const round = pkTopics.find(item => item.route === decodeURIComponent(location.hash));
-  if (!round) return;
-  try {
-    if (isFollowed(round)) localStorage.removeItem(followKey(round));
-    else localStorage.setItem(followKey(round), '1');
-    followFeedback.textContent = '';
-  } catch {
-    followFeedback.textContent = '浏览器未能保存关注记录。';
-  }
-  syncFollowButton(round);
-};
 window.addEventListener('storage', event => {
-  if (!topic.hidden && (event.key === null || pkTopics.some(round => event.key === voteKey(round)))) refreshVotes();
-  if (event.key !== null && !event.key.startsWith(followPrefix)) return;
-  const hash = decodeURIComponent(location.hash);
-  if (hash === '#' + pkListRoute + '/关注') renderTopicList(true);
-  const round = pkTopics.find(item => item.route === hash);
-  if (round) syncFollowButton(round);
+  if (!topic.hidden && (event.key === null || pkTopics.some(round => event.key === ballotKey(round)))) {
+    refreshVotes();
+  }
+  if (event.key !== null && ![favoritePrefix, legacyFollowPrefix, topicLikesPrefix].some(prefix => event.key.startsWith(prefix))) return;
+  if (!duelList.hidden) renderTopicList(isPkFavoritesRoute(decodeURIComponent(location.hash.slice(1))));
+  if (!topic.hidden) {
+    const round = pkTopics.find(item => item.route === decodeURIComponent(location.hash));
+    if (round) renderTopicControls(round);
+  }
 });
 
+function isPkFavoritesRoute(route) {
+  return [pkFavoritesRoute, 'PK/关注', '见闻PK/关注', '关注'].includes(route);
+}
 
+function citationReference(post, number) {
+  const group = element('span', 'review-reference');
+  const trigger = element('button', 'review-ref-button', '[' + number + ']');
+  trigger.type = 'button';
+  trigger.setAttribute('aria-label', '预览出处 ' + number);
+  trigger.setAttribute('aria-expanded', 'false');
+  const pop = element('span', 'review-source');
+  pop.hidden = true;
+  const close = element('button', 'review-source-close', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', '收起出处预览');
+  const meta = [post.author, Number.isInteger(post.votes) ? '赞同 ' + post.votes : '', post.published].filter(Boolean).join(' · ');
+  const external = element('a', 'review-source-link', '查看原帖 ↗');
+  external.href = post.url;
+  external.target = '_blank';
+  external.rel = 'noopener noreferrer';
+  const snippet = post.id === 'ai-2084197375736820843'
+    ? '但老板确实会因为AI能编程所以暂缓新程序员的招聘。'
+    : (post.sourceSummary ? post.summary : (post.paragraphs.find(text => text.length > 28) ?? post.summary));
+  const label = post.sourceSummary ? '内容摘要' : '原文节选';
+  pop.append(element('strong','review-source-label','[' + number + '] ' + label), close,
+    element('span','review-source-title',post.title));
+  if (meta) pop.append(element('span','review-source-meta',meta));
+  pop.append(element('span','review-source-text',snippet), external);
+  const show = (value) => {
+    pop.hidden = !value;
+    trigger.setAttribute('aria-expanded', String(value));
+    if (value) pop.classList.toggle('review-source-left', trigger.getBoundingClientRect().right + 328 > innerWidth);
+  };
+  group.addEventListener('mouseenter', () => show(true));
+  group.addEventListener('mouseleave', () => { if (!group.matches(':focus-within')) show(false); });
+  group.addEventListener('focusout', event => { if (!group.contains(event.relatedTarget)) show(false); });
+  group.addEventListener('keydown', event => { if (event.key === 'Escape') { trigger.focus(); show(false); } });
+  trigger.onclick = () => show(true);
+  close.onclick = () => { trigger.focus(); show(false); };
+  group.append(trigger, pop);
+  return group;
+}
 
 function renderDebateSide(round, side, index, interactive = false) {
   const card = element('section', 'debate-side camp-' + index);
@@ -101,25 +137,23 @@ function renderDebateSide(round, side, index, interactive = false) {
   const myVote = element('span', 'camp-my-vote', '我的投票');
   myVote.hidden = true;
   header.append(element('strong', 'camp-name', campNames[index]),
-    element(interactive ? 'h3' : 'p', 'debate-stance', side.stance), myVote);
-  const points = element('ol', 'debate-points');
+    element(interactive ? 'h3' : 'p', 'debate-stance', round.review?.stances?.[index] ?? side.stance), myVote);
+  card.append(header);
+  if (!interactive) {
+    card.append(element('p', 'review-list-reason', round.review.listReasons[index]));
+    return card;
+  }
+  const points = element('ul', 'debate-points');
   for (const [i, [point, post]] of side.points.entries()) {
+    const number = index * 2 + i + 1;
+    const [title, argument] = round.review?.points?.[number - 1] ?? [point, post.reason ?? post.summary];
     const item = element('li', '');
-    const link = topicPostLink(post, 'Link ' + (index * 2 + i + 1));
-    link.setAttribute('aria-label', '查看论点出处：' + point);
-    const line = element('div', 'debate-point-line');
-    line.append(element('span', '', point), link);
-    if (interactive) {
-      const number = element('span', 'debate-point-number', (i + 1) + '.');
-      number.setAttribute('aria-hidden', 'true');
-      item.append(number);
-    }
-    item.append(line);
+    item.append(element('strong','review-point-title',title + '。'), document.createTextNode(' ' + argument + ' '),
+      citationReference(post, number));
     points.append(item);
   }
-  card.append(header, points);
-  if (!interactive) return card;
-  const button = element('button', 'camp-vote', '站' + campNames[index]);
+  card.append(points);
+  const button = element('button', 'camp-vote', '投' + campNames[index]);
   button.type = 'button';
   const actions = element('div', 'pk-stance-actions');
   const reply = element('button', 'pk-stance-reply', '回应' + campNames[index]);
@@ -129,27 +163,132 @@ function renderDebateSide(round, side, index, interactive = false) {
   return {card, myVote, button, reply};
 }
 
+function reviewControls(round, comment, count, inList = false) {
+  const tools = element('div','review-controls');
+  const discuss = recommendationAction('comment', count.toLocaleString('zh-CN') + ' 条评论').button;
+  discuss.onclick = comment;
+  if (inList) discuss.setAttribute('aria-expanded', 'false');
+
+  const save = recommendationAction('favorite', '收藏');
+  function updateSaved(saved) {
+    const label = saved ? '取消收藏' : '收藏';
+    const total = (round.review.demoFavorites + Number(saved)).toLocaleString('zh-CN');
+    save.button.setAttribute('aria-pressed', String(saved));
+    save.button.setAttribute('aria-label', inList ? label + '，' + total + ' 次收藏' : label);
+    save.button.title = label;
+    save.text.textContent = inList ? total : saved ? '已收藏' : '收藏';
+  }
+  updateSaved(isRoundSaved(round));
+  save.button.onclick = () => {
+    const saved = !isRoundSaved(round);
+    localStorage.setItem(favoritePrefix + round.route, String(saved));
+    updateSaved(saved);
+    if (!saved && inList && isPkFavoritesRoute(decodeURIComponent(location.hash.slice(1)))) renderTopicList(true);
+  };
+
+  const share = recommendationAction('share', '分享').button;
+  share.onclick = () => showReviewShare(round);
+  tools.append(discuss, save.button);
+  if (inList) {
+    const like = recommendationAction('like', '喜欢');
+    const key = topicLikesPrefix + round.route;
+    function updateLiked(liked) {
+      const label = liked ? '取消喜欢' : '喜欢';
+      const total = (round.review.demoLikes + Number(liked)).toLocaleString('zh-CN');
+      like.button.setAttribute('aria-pressed', String(liked));
+      like.button.setAttribute('aria-label', label + '，' + total + ' 次喜欢');
+      like.button.title = label;
+      like.text.textContent = total;
+    }
+    updateLiked(localStorage.getItem(key) === 'true');
+    like.button.onclick = () => {
+      const liked = localStorage.getItem(key) !== 'true';
+      localStorage.setItem(key, String(liked));
+      updateLiked(liked);
+    };
+    tools.append(like.button);
+  }
+  tools.append(share);
+  if (inList) {
+    const menu = element('details', 'review-more');
+    const trigger = element('summary', 'recommend-action', '···');
+    trigger.setAttribute('aria-label', '更多操作');
+    const copy = element('button', '', '复制对决链接');
+    copy.type = 'button';
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(new URL(round.route, location.href).href);
+        copy.textContent = '已复制链接';
+      } catch {
+        menu.open = false;
+        showReviewShare(round);
+      }
+    };
+    menu.addEventListener('toggle', () => { if (!menu.open) copy.textContent = '复制对决链接'; });
+    menu.append(trigger, copy);
+    tools.append(menu);
+  }
+  return tools;
+}
+
+function renderTopicControls(round) {
+  document.querySelector('.review-utility').replaceChildren(reviewControls(round,
+    () => document.querySelector('.discussion').scrollIntoView({block:'start',behavior:'smooth'}),
+    round.review.demoComments + reviewDiscussionMessages(round).filter(message => !message.example).length));
+}
+
+function reviewDiscussionMessages(round) {
+  const prefix = 'jianwen.pk.discussion/' + voteKey(round) + '/';
+  return Object.keys(localStorage).filter(key => key.startsWith(prefix)).flatMap(key => {
+    try {
+      const message = JSON.parse(localStorage.getItem(key));
+      return message?.body && !message.title ? [message] : [];
+    } catch { return []; }
+  });
+}
+
 function renderRoundCard(round) {
   const card = element('article', 'duel-card');
   const title = element('h2', '');
   const link = element('a', '', round.title);
   link.href = round.route;
   title.append(link);
+  const heading = element('header', 'review-list-topic-heading');
+  const participants = element('span', 'review-list-participants');
+  participants.append(element('strong', '', roundStats(round).total.toLocaleString('zh-CN')),
+    element('span', '', '人参与投票'));
+  heading.append(title, participants);
   const sides = element('div', 'debate-sides');
-  const [positive, negative] = round.sides;
-  sides.append(renderDebateSide(round, positive, 0), renderDebateDivider(), renderDebateSide(round, negative, 1));
-  card.append(title, sides);
+  sides.append(...round.sides.map((side,index) => renderDebateSide(round,side,index)));
+  const comments = element('div','review-list-comments');
+  comments.hidden = true;
+  const remarks = reviewDiscussionMessages(round);
+  if (remarks.length) {
+    if (remarks.some(message => message.example)) comments.append(element('small', 'review-list-sample', '下方含模拟评论示例'));
+    for (const message of remarks) comments.append(element('p','',message.author + '：' + message.body));
+  } else {
+    comments.append(element('p','','还没有收录评论'));
+  }
+  const actions = element('div','review-list-actions');
+  const controls = reviewControls(round, event => {
+    comments.hidden = !comments.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!comments.hidden));
+  }, round.review.demoComments + remarks.filter(message => !message.example).length, true);
+  const view = element('a','review-view','查看对决 ›');
+  view.href = round.route;
+  actions.append(controls,view);
+  card.append(heading,sides,actions,comments);
   return card;
 }
-function renderTopicList(following) {
-  duelList.classList.toggle('duels-index', !following);
-  duelList.querySelector('h1').textContent = following ? '我的关注' : '观点对决';
-  duelList.querySelector('.my-duels').hidden = following;
-  duelList.querySelector('.duels-back').hidden = !following;
-  const rounds = pkTopics.filter(round => !following || isFollowed(round));
+function renderTopicList(savedOnly) {
+  duelList.classList.toggle('duels-index', !savedOnly);
+  duelList.querySelector('h1').textContent = savedOnly ? '我的收藏' : '观点对决';
+  duelList.querySelector('.my-duels').hidden = savedOnly;
+  duelList.querySelector('.duels-back').hidden = !savedOnly;
+  const rounds = pkTopics.filter(round => !savedOnly || isRoundSaved(round));
   const list = duelList.querySelector('.duel-list');
   list.replaceChildren(...rounds.map(renderRoundCard));
-  if (!rounds.length) list.append(element('p','duel-empty','还没有关注的 PK。进入一场 PK，点『关注』即可在这里查看。'));
+  if (!rounds.length) list.append(element('p','duel-empty','还没有收藏的 PK。点击话题下方的星标即可收藏。'));
 }
 function highlightCategory(route) {
   for (const link of categories) {
@@ -192,7 +331,6 @@ function topicPostLink(post, label) {
 
 function renderDebateDivider() {
   const divider = element('div', 'pk-versus');
-  divider.setAttribute('aria-hidden', 'true');
   divider.append(element('b', '', 'VS'));
   return divider;
 }
@@ -225,10 +363,18 @@ function renderRelatedPosts(round) {
 function renderTopic(round) {
   const viewpoints = document.querySelector('.viewpoints');
   const entries = round.sides.map((side, index) => renderDebateSide(round, side, index, true));
-  viewpoints.replaceChildren(entries[0].card, renderDebateDivider(), entries[1].card);
+  const neutral = element('button', 'camp-vote neutral-vote', '不确定');
+  neutral.type = 'button';
+  const neutralRow = element('div', 'review-neutral-row');
+  neutralRow.append(neutral);
+  viewpoints.replaceChildren(entries[0].card, renderDebateDivider(), entries[1].card, neutralRow);
   document.querySelector('.topic-title').textContent = round.title;
+  const insight = document.querySelector('.review-insight');
+  insight.hidden = !round.review?.insight;
+  if (!insight.hidden) insight.replaceChildren(element('strong','','✦  AI 洞察'), element('p','',round.review.insight));
+  renderTopicControls(round);
   renderRelatedPosts(round);
-  return setupVoting(entries, round);
+  return setupVoting([...entries, {button: neutral}], round);
 }
 
 function renderCommentList(remarks) {
@@ -414,14 +560,43 @@ function recommendationToolbar(post, panel) {
   };
   updateMetrics(post);
 
-  const answer = new URL(post.url).pathname.match(/\/answer\/(\d+)\/?$/)?.[1];
-  if (answer) {
-    const query = new URLSearchParams({channel: 'search', q: post.title.slice(0, 100), answer});
-    fetch('/api/posts?' + query).then(response => response.ok ? response.json() : null)
-      .then(data => { if (data?.items?.[0]) updateMetrics(data.items[0]); }).catch(() => {});
-  }
   return [row, shareLink, feedback];
 }
+
+const feedPreviews = new WeakMap();
+
+function fitFeedPreview(preview) {
+  const content = feedPreviews.get(preview);
+  if (!content || preview.hidden || !preview.clientWidth) return;
+  const {textNode, text} = content;
+  const maxHeight = Number.parseFloat(getComputedStyle(preview).lineHeight) * 2;
+  textNode.data = text + ' ';
+  if (preview.getBoundingClientRect().height <= maxHeight + 1) return;
+
+  const chars = Array.from(text);
+  let fit = 0;
+  let end = chars.length;
+  while (fit < end) {
+    const middle = Math.ceil((fit + end) / 2);
+    textNode.data = chars.slice(0, middle).join('').trimEnd() + '… ';
+    if (preview.getBoundingClientRect().height <= maxHeight + 1) fit = middle;
+    else end = middle - 1;
+  }
+  textNode.data = chars.slice(0, fit).join('').trimEnd() + '… ';
+}
+
+function updateFeedPreviews() {
+  for (const preview of postList.querySelectorAll('.recommend-card .summary')) fitFeedPreview(preview);
+}
+
+let feedPreviewWidth;
+new ResizeObserver(([entry]) => {
+  const width = entry.contentRect.width;
+  if (width === feedPreviewWidth) return;
+  feedPreviewWidth = width;
+  updateFeedPreviews();
+}).observe(postList);
+document.fonts.ready.then(updateFeedPreviews);
 
 function appendRecommendation(card, post) {
   card.classList.add('recommend-card');
@@ -429,31 +604,52 @@ function appendRecommendation(card, post) {
   const link = element('a', '', post.title);
   link.href = detailHref(post);
   link.onclick = () => { topicDetailBack = '#推荐'; };
-  const dot = element('a', 'feature-dot recommend-pk-dot');
-  dot.href = roundByPost.get(post.id).route;
-  dot.title = '进入 PK';
-  dot.setAttribute('aria-label', '进入 PK：' + post.title);
-  title.append(link, dot);
-  const preview = element('p', 'summary', [post.author, post.summary].filter(Boolean).join('：'));
+  title.append(link);
+  const round = roundByPost.get(post.id);
+  const preview = element('p', 'summary');
+  const author = post.author ? post.author + '：' : '';
+  const text = (round.review?.readingPreview ?? post.paragraphs.join(' ')).replace(/\s+/g, ' ').trim();
+  if (author) preview.append(element('span', 'review-feed-author', author));
+  const textNode = document.createTextNode(text + ' ');
+  preview.append(textNode);
+  feedPreviews.set(preview, {textNode, text});
+  const prompt = element('div', 'review-feed-prompt');
+  if (round.review?.counter) {
+    const more = element('a','review-view','查看对决 ›');
+    more.href = round.route;
+    prompt.append(element('strong','','✦  看山发现不同观点'),element('p','',round.review.counter),more);
+  }
   const body = readingText(post);
   body.prepend(element('p', 'article-credit', post.credit ?? '整理自知乎'));
   body.hidden = true;
   body.id = 'reading-' + post.id;
   const expand = element('button', 'expand-reading', '阅读全文');
+  expand.type = 'button';
   expand.setAttribute('aria-controls', body.id);
   expand.setAttribute('aria-expanded', 'false');
+  const excerpt = element('div', 'recommend-excerpt');
   expand.onclick = () => {
-    body.hidden = !body.hidden;
-    preview.hidden = !body.hidden;
-    expand.textContent = body.hidden ? '阅读全文' : '收起正文';
-    expand.setAttribute('aria-expanded', String(!body.hidden));
-    if (body.hidden) title.scrollIntoView({block:'nearest'});
+    const opening = body.hidden;
+    body.hidden = !opening;
+    preview.hidden = opening;
+    expand.textContent = opening ? '收起全文' : '阅读全文';
+    expand.setAttribute('aria-expanded', String(opening));
+    if (opening) excerpt.append(expand);
+    else {
+      preview.append(expand);
+      fitFeedPreview(preview);
+      title.scrollIntoView({block:'nearest'});
+    }
+    expand.focus({preventScroll:true});
   };
+  preview.append(expand);
   const panel = commentsPanel.cloneNode(true);
   panel.id = 'comments-' + post.id;
-  const excerpt = element('div', 'recommend-excerpt');
-  excerpt.append(preview, body, expand);
-  card.append(title, excerpt, ...recommendationToolbar(post, panel), panel);
+  excerpt.append(preview, body);
+  card.append(title, excerpt);
+  queueMicrotask(() => fitFeedPreview(preview));
+  if (prompt.childElementCount) card.append(prompt);
+  card.append(...recommendationToolbar(post, panel), panel);
 }
 
 function appendPost(container, post, detailView = false) {
@@ -505,17 +701,29 @@ function appendPost(container, post, detailView = false) {
   }
 }
 
+function searchDemoPosts(feeds, query) {
+  const keywords = query.toLowerCase().split(/\s+/);
+  const posts = [...topicPosts.values(), ...Object.values(feeds).flat()];
+  const seen = new Set();
+  return posts.filter(post => {
+    const url = new URL(post.url);
+    const key = url.origin + url.pathname;
+    if (seen.has(key)) return false;
+    const text = [post.title, post.summary, post.author].filter(Boolean).join(' ').toLowerCase();
+    if (!keywords.every(keyword => text.includes(keyword))) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 30);
+}
+
 async function loadFeed(channel, query) {
   const request = new AbortController();
   pending = request;
   statusLine.textContent = '正在加载';
   statusLine.hidden = false;
   try {
-    const params = new URLSearchParams({channel});
-    if (query) params.set('q', query);
-    const response = await fetch('/api/posts?' + params, {signal: request.signal});
-    if (!response.ok) throw new Error('Feed unavailable');
-    const {items} = await response.json();
+    const feeds = demoFeeds;
+    const items = channel === 'search' ? searchDemoPosts(feeds, query) : (feeds[channel] ?? []);
     if (pending !== request) return;
     for (const item of items) {
       const card = element('article', 'post-card');
@@ -523,7 +731,8 @@ async function loadFeed(channel, query) {
       postList.append(card);
     }
     postList.classList.toggle('empty-feed', items.length === 0);
-    statusLine.hidden = true;
+    statusLine.textContent = '演示帖子中没有找到匹配内容';
+    statusLine.hidden = channel !== 'search' || items.length > 0;
   } catch {
     if (pending !== request) return;
     statusLine.textContent = '暂时无法加载';
@@ -534,9 +743,7 @@ async function loadSidebar() {
   if (sidebarLoaded || !sidebarWidth.matches) return;
   sidebarLoaded = true;
   try {
-    const response = await fetch('/api/posts?channel=hot');
-    if (!response.ok) throw new Error('Hot list unavailable');
-    const {items} = await response.json();
+    const {hot: items = []} = demoFeeds;
     const list = document.querySelector('.side-hot');
     for (const result of items.slice(0, 5)) {
       const post = matchTopicPost(result);
@@ -559,28 +766,36 @@ async function loadSidebar() {
 function syncRoute() {
   let route;
   try { route = decodeURIComponent(location.hash.slice(1)); } catch { route = ''; }
-  if (route === '见闻PK' || route === '见闻PK/关注') route = route.replace('见闻PK', pkListRoute);
+  if (route === '见闻PK') route = pkListRoute;
   const currentRound = pkTopics.find(item => item.route === '#' + route);
   const onTopic = Boolean(currentRound);
 
   const onFeature = onTopic;
-  const following = route === pkListRoute + '/关注';
-  const listing = route === pkListRoute || following;
+  const savedOnly = isPkFavoritesRoute(route);
+  const listing = route === pkListRoute || savedOnly;
   duelList.hidden = !listing;
   topic.hidden = !onTopic;
   feature.hidden = !onFeature;
   masthead.hidden = onFeature && !onTopic;
   layout.hidden = onFeature || listing;
   dock.hidden = onFeature && !onTopic;
+  const isRecommendation = !route || route === '推荐' ||
+    (!currentRound && !listing && !route.startsWith('搜索:') && !route.startsWith('帖子详情') &&
+      !categories.some(link => decodeURIComponent(link.hash.slice(1)) === route));
+  const reviewDesign = onTopic || listing || isRecommendation;
+  document.body.classList.toggle('review-design', reviewDesign);
+  siteBrand.replaceChildren(reviewDesign ? '见闻' : originalBrand.cloneNode(true));
+  const searchLabel = reviewDesign ? '搜索演示帖子' : originalSearchLabel;
+  searchBox.placeholder = searchLabel;
+  searchBox.setAttribute('aria-label', searchLabel);
   document.title = onFeature ? '见闻' : '知乎 · 演示';
   if (listing) {
-    highlightCategory(pkListRoute);
-    renderTopicList(following);
+    highlightCategory(savedOnly ? pkFavoritesRoute : pkListRoute);
+    renderTopicList(savedOnly);
     return;
   }
   if (onFeature) {
     highlightCategory(pkListRoute);
-    syncFollowButton(currentRound);
     refreshVotes(currentRound);
     const back = document.querySelector('#feature-back');
     back.href = '#' + pkListRoute;
@@ -669,8 +884,7 @@ const shareStatus = sharePanel.querySelector('[role=status]');
 const nativeShare = sharePanel.querySelector('.native-share');
 const manualCopy = sharePanel.querySelector('textarea');
 let invitation;
-document.querySelector('#open-share').onclick = () => {
-  const round = pkTopics.find(item => item.route === decodeURIComponent(location.hash));
+function showReviewShare(round) {
   if (!round) return;
   const url = new URL(location.pathname, location.origin);
   url.hash = round.route;
@@ -681,7 +895,7 @@ document.querySelector('#open-share').onclick = () => {
   shareStatus.textContent = '';
   nativeShare.hidden = !navigator.share || (navigator.canShare && !navigator.canShare(invitation));
   sharePanel.showModal();
-};
+}
 sharePanel.querySelector('.copy-invite').onclick = async () => {
   try {
     await navigator.clipboard.writeText(manualCopy.value);
